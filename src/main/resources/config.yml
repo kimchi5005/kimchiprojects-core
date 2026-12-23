@@ -1,0 +1,11 @@
+# KimchiProjectsCore configuration
+#
+# Every feature is a module. Set enabled: false to turn a module off
+# without removing the plugin. Changes apply after a server restart
+# or after running /kimchiprojects reload.
+
+modules:
+  welcome:
+    enabled: true
+    # MiniMessage format. <player> is replaced with the joining player's name.
+    join-message: "<green>ようこそ、<player>！</green>"
