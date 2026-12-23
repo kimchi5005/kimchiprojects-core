@@ -77,5 +77,5 @@ modules:
 - テレポートは `player.teleportAsync(...)` を使う
 - 他のリージョンにあるブロックやエンティティを直接触らない
 
-`plugin.yml` の `folia-supported: true` は、Folia 対応を宣言するもので、
+`paper-plugin.yml` の `folia-supported: true` は、Folia 対応を宣言するもので、
 これがないと Folia ではプラグイン自体が読み込まれない。

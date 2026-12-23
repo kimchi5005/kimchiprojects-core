@@ -1,0 +1,13 @@
+name: KimchiProjectsCore
+version: '${version}'
+main: dev.kimchi64.kimchiprojects.KimchiProjectsCorePlugin
+api-version: '26.2'
+folia-supported: true
+authors: [kimchi5005]
+website: https://kimchi64.dev
+description: Core plugin for the kimchi Minecraft server. Features live in modules that can be enabled or disabled individually.
+
+permissions:
+  kimchiprojects.admin:
+    description: Allows using the /kimchiprojects admin command.
+    default: op

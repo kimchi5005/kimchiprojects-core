@@ -1,65 +1,54 @@
 package dev.kimchi64.kimchiprojects.core;
 
+import com.mojang.brigadier.Command;
 import dev.kimchi64.kimchiprojects.KimchiProjectsCorePlugin;
+import io.papermc.paper.command.brigadier.Commands;
 import java.util.List;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
 
-/** Handles /kimchiprojects [modules|reload]. */
-public final class CoreCommand implements CommandExecutor, TabCompleter {
+/**
+ * Registers /kimchiprojects [modules|reload] as a Brigadier command.
+ *
+ * <p>Paper plugins declare no commands in paper-plugin.yml; they register
+ * them through the lifecycle API instead.
+ */
+public final class CoreCommand {
 
-    private final KimchiProjectsCorePlugin plugin;
-
-    public CoreCommand(KimchiProjectsCorePlugin plugin) {
-        this.plugin = plugin;
+    private CoreCommand() {
     }
 
-    @Override
-    public boolean onCommand(
-            CommandSender sender,
-            Command command,
-            String label,
-            String[] args) {
-        if (args.length == 0) {
-            sender.sendPlainMessage("KimchiProjectsCore " + plugin.getPluginMeta().getVersion());
-            sender.sendPlainMessage("Modules: " + plugin.moduleManager().statusLine());
-            sender.sendPlainMessage("Usage: /" + label + " [modules|reload]");
-            return true;
-        }
+    public static void register(Commands commands, KimchiProjectsCorePlugin plugin) {
+        var node = Commands.literal("kimchiprojects")
+                .requires(source -> source.getSender().hasPermission("kimchiprojects.admin"))
+                .executes(context -> {
+                    CommandSender sender = context.getSource().getSender();
+                    sender.sendPlainMessage("KimchiProjectsCore " + plugin.getPluginMeta().getVersion());
+                    sender.sendPlainMessage("Modules: " + plugin.moduleManager().statusLine());
+                    sender.sendPlainMessage("Usage: /kimchiprojects [modules|reload]");
+                    return Command.SINGLE_SUCCESS;
+                })
+                .then(Commands.literal("modules")
+                        .executes(context -> {
+                            CommandSender sender = context.getSource().getSender();
+                            for (PluginModule module : plugin.moduleManager().modules()) {
+                                String state = plugin.moduleManager().isEnabled(module.id()) ? "on" : "off";
+                                sender.sendPlainMessage(
+                                        "- " + module.id() + " (" + module.displayName() + "): " + state);
+                            }
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("reload")
+                        .executes(context -> {
+                            plugin.reloadModules();
+                            context.getSource().getSender().sendPlainMessage(
+                                    "Config reloaded. Modules: " + plugin.moduleManager().statusLine());
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .build();
 
-        switch (args[0].toLowerCase()) {
-            case "modules" -> {
-                for (PluginModule module : plugin.moduleManager().modules()) {
-                    String state = plugin.moduleManager().isEnabled(module.id()) ? "on" : "off";
-                    sender.sendPlainMessage("- " + module.id() + " (" + module.displayName() + "): " + state);
-                }
-                return true;
-            }
-            case "reload" -> {
-                plugin.reloadModules();
-                sender.sendPlainMessage("Config reloaded. Modules: " + plugin.moduleManager().statusLine());
-                return true;
-            }
-            default -> {
-                sender.sendPlainMessage("Usage: /" + label + " [modules|reload]");
-                return true;
-            }
-        }
-    }
-
-    @Override
-    public List<String> onTabComplete(
-            CommandSender sender,
-            Command command,
-            String label,
-            String[] args) {
-        if (args.length == 1) {
-            return List.of("modules", "reload").stream()
-                    .filter(option -> option.startsWith(args[0].toLowerCase()))
-                    .toList();
-        }
-        return List.of();
+        commands.register(
+                node,
+                "Show plugin and module status, or reload the configuration.",
+                List.of("kpc"));
     }
 }

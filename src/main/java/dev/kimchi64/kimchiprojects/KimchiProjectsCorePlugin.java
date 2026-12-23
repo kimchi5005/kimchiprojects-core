@@ -3,7 +3,7 @@ package dev.kimchi64.kimchiprojects;
 import dev.kimchi64.kimchiprojects.core.CoreCommand;
 import dev.kimchi64.kimchiprojects.core.ModuleManager;
 import dev.kimchi64.kimchiprojects.modules.welcome.WelcomeModule;
-import org.bukkit.command.PluginCommand;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -28,12 +28,9 @@ public final class KimchiProjectsCorePlugin extends JavaPlugin {
         moduleManager.register(new WelcomeModule(this));
         // Register new modules here, one line per module.
 
-        PluginCommand command = getCommand("kimchiprojects");
-        if (command != null) {
-            CoreCommand executor = new CoreCommand(this);
-            command.setExecutor(executor);
-            command.setTabCompleter(executor);
-        }
+        getLifecycleManager().registerEventHandler(
+                LifecycleEvents.COMMANDS,
+                event -> CoreCommand.register(event.registrar(), this));
 
         enableModulesFromConfig();
         getLogger().info("KimchiProjectsCore enabled. Modules: " + moduleManager.statusLine());
