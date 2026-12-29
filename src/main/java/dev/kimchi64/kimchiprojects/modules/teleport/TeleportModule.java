@@ -142,7 +142,7 @@ public final class TeleportModule implements PluginModule {
             if (withReset) {
                 runReset();
             } else {
-                broadcast("サーバーを再起動するよ。少し待ってね。");
+                broadcast("サーバー再起動");
                 Bukkit.shutdown();
             }
         }
@@ -264,7 +264,7 @@ public final class TeleportModule implements PluginModule {
         String action = plugin.getConfig().getString("modules.teleport.reset.action", "shutdown");
         writeState(LocalDateTime.now(zone()));
         resetClosed = true;
-        broadcast("資源ワールドをリセットするよ。");
+        broadcast("資源ワールドをリセットするよ");
 
         World world = findWorld(plugin.getConfig()
                 .getString("modules.teleport.resource-world", "minecraft:shigen"));
@@ -275,7 +275,7 @@ public final class TeleportModule implements PluginModule {
         }
 
         if (!action.equalsIgnoreCase("shutdown")) {
-            broadcast("資源ワールドはリセット待ちのため入場を止めているよ。");
+            broadcast("資源ワールドはリセット待ちのため入場を止めてるよ");
             return;
         }
         try {
@@ -285,7 +285,7 @@ public final class TeleportModule implements PluginModule {
         } catch (IOException e) {
             plugin.getLogger().warning("Could not write reset flag: " + e.getMessage());
         }
-        broadcast("サーバーを再起動して資源ワールドを作り直すよ。少し待ってね。");
+        broadcast("サーバーを再起動して資源ワールドを作り直すよ");
         Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> Bukkit.shutdown(), 20L * 10);
     }
 
@@ -343,22 +343,22 @@ public final class TeleportModule implements PluginModule {
         String worldName = plugin.getConfig().getString("modules.teleport.resource-world", "minecraft:shigen");
         World world = findWorld(worldName);
         if (world == null) {
-            player.sendPlainMessage("資源ワールド（" + worldName + "）が読み込まれていないよ。サーバー側の設定を確認してね。");
+            player.sendPlainMessage("資源ワールドが読み込まれていないよ サーバー側の設定を確認してね Code:01");
             return 0;
         }
         if (resetClosed) {
-            player.sendPlainMessage("資源ワールドはリセット待ちで入場を止めているよ。再起動後にまた来てね。");
+            player.sendPlainMessage("資源ワールドはリセット待ちで入場を止めてるよ 再起動後にまた来てね");
             return 0;
         }
         if (player.getWorld().equals(world)) {
-            player.sendPlainMessage("もう資源ワールドにいるよ。");
+            player.sendPlainMessage("もう資源ワールドにいるよ");
             return Command.SINGLE_SUCCESS;
         }
         player.teleportAsync(world.getSpawnLocation()).thenAccept(success -> {
             if (success) {
-                player.sendPlainMessage("資源ワールドへ移動したよ。戻る時は /spawn ね。");
+                player.sendPlainMessage("資源ワールドへ移動したよ！ 戻るときは/spawnで戻れるよ\nログアウト時は通常ワールドに戻ってログアウトしてね");
             } else {
-                player.sendPlainMessage("移動に失敗したみたい。もう一度試してね。");
+                player.sendPlainMessage("移動に失敗したみたい もう一度試してね");
             }
         });
         return Command.SINGLE_SUCCESS;
@@ -372,7 +372,7 @@ public final class TeleportModule implements PluginModule {
         String worldName = plugin.getConfig().getString("modules.teleport.spawn.world", "world");
         World world = findWorld(worldName);
         if (world == null) {
-            player.sendPlainMessage("通常ワールド（" + worldName + "）が見つからないよ。config.yml の spawn.world を確認してね。");
+            player.sendPlainMessage("通常ワールドが見つからないよ Code:02");
             return 0;
         }
         double x = plugin.getConfig().getDouble("modules.teleport.spawn.x", -47.5);
@@ -381,9 +381,9 @@ public final class TeleportModule implements PluginModule {
         Location target = new Location(world, x, y, z, player.getYaw(), player.getPitch());
         player.teleportAsync(target).thenAccept(success -> {
             if (success) {
-                player.sendPlainMessage("スポーンへ戻ったよ。");
+                player.sendPlainMessage("スポーンに戻ったよ");
             } else {
-                player.sendPlainMessage("移動に失敗したみたい。もう一度試してね。");
+                player.sendPlainMessage("移動に失敗したみたい もう一度試してね");
             }
         });
         return Command.SINGLE_SUCCESS;
@@ -403,13 +403,13 @@ public final class TeleportModule implements PluginModule {
 
     private Player requirePlayer(CommandSender sender) {
         if (!plugin.moduleManager().isEnabled(id())) {
-            sender.sendPlainMessage("teleportモジュールが無効になっているよ。");
+            sender.sendPlainMessage("teleportモジュールが無効になってるよ");
             return null;
         }
         if (sender instanceof Player player) {
             return player;
         }
-        sender.sendPlainMessage("このコマンドはプレイヤーだけが使えるよ。");
+        sender.sendPlainMessage("このコマンドはプレイヤーだけが使えるよ");
         return null;
     }
 }

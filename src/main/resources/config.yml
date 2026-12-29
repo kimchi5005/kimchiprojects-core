@@ -8,7 +8,7 @@ modules:
   welcome:
     enabled: true
     # MiniMessage format. <player> is replaced with the joining player's name.
-    join-message: "<green>ようこそ、<player>！</green>"
+    join-message: "<green>ようこそ <player>!!</green>"
 
   teleport:
     enabled: true

@@ -46,7 +46,7 @@ public final class WelcomeModule implements PluginModule, Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         String template = plugin.getConfig().getString(
-                "modules.welcome.join-message", "<green>ようこそ、<player>！</green>");
+                "modules.welcome.join-message", "<green>ようこそ <player>!!</green>");
         Component message = MiniMessage.miniMessage().deserialize(
                 template, Placeholder.unparsed("player", event.getPlayer().getName()));
         event.getPlayer().sendMessage(message);
