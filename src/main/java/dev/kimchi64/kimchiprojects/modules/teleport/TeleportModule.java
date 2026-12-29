@@ -4,7 +4,18 @@ import com.mojang.brigadier.Command;
 import dev.kimchi64.kimchiprojects.KimchiProjectsCorePlugin;
 import dev.kimchi64.kimchiprojects.core.PluginModule;
 import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -26,6 +37,9 @@ import org.bukkit.entity.Player;
 public final class TeleportModule implements PluginModule {
 
     private final KimchiProjectsCorePlugin plugin;
+    private ScheduledTask resetTask;
+    private boolean resetClosed;
+    private final Set<Long> warnedMinutes = new HashSet<>();
 
     public TeleportModule(KimchiProjectsCorePlugin plugin) {
         this.plugin = plugin;
@@ -45,19 +59,170 @@ public final class TeleportModule implements PluginModule {
     public void onEnable() {
         // Commands are registered in registerCommands. Log whether the
         // resource world is loaded so a missing datapack shows up early.
-        String worldName = plugin.getConfig().getString("modules.teleport.resource-world", "kimchi:shigen");
+        String worldName = plugin.getConfig().getString("modules.teleport.resource-world", "minecraft:shigen");
         World world = findWorld(worldName);
         if (world == null) {
             plugin.getLogger().warning("Resource world '" + worldName + "' is not loaded. "
                     + "Install the shigen datapack (see server-setup/) and restart.");
         } else {
             plugin.getLogger().info("Resource world '" + worldName + "' found.");
+            applyRestrictions(world);
         }
+        startResetWatcher();
+    }
+
+    /** Applies configurable restrictions: world border size and PvP. */
+    private void applyRestrictions(World world) {
+        int radius = plugin.getConfig().getInt("modules.teleport.restrictions.border-radius", 0);
+        if (radius > 0) {
+            world.getWorldBorder().setCenter(world.getSpawnLocation());
+            world.getWorldBorder().setSize(radius * 2.0);
+            plugin.getLogger().info("Resource world border radius set to " + radius + ".");
+        }
+        boolean pvp = plugin.getConfig().getBoolean("modules.teleport.restrictions.pvp", false);
+        world.setPVP(pvp);
+    }
+
+    // ---- Weekly reset ----
+    //
+    // Folia cannot unload or delete a world while running, so a reset works
+    // like this: when the scheduled time arrives, players in the resource
+    // world are sent to spawn, a flag file is written, and the server shuts
+    // down. Docker restarts the container, and the PRE_START_SCRIPT
+    // (server-setup/shigen-reset.sh) deletes the dimension folder before
+    // the server starts again, so a fresh world is generated.
+    // With action: close, the server stays up and /shigen just refuses
+    // entry until the world is reset by hand and the server restarts.
+
+    private void startResetWatcher() {
+        if (!plugin.getConfig().getBoolean("modules.teleport.reset.enabled", true)) {
+            return;
+        }
+        // Check once a minute on the global region scheduler (Folia-safe).
+        resetTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(
+                plugin, task -> checkReset(), 20L * 60, 20L * 60);
+        plugin.getLogger().info("Resource world reset scheduled: "
+                + plugin.getConfig().getString("modules.teleport.reset.day", "MONDAY") + " "
+                + plugin.getConfig().getString("modules.teleport.reset.time", "04:00")
+                + " (" + zone() + "), next at " + nextReset(LocalDateTime.now(zone())));
+    }
+
+    private ZoneId zone() {
+        return ZoneId.of(plugin.getConfig().getString("modules.teleport.reset.timezone", "Asia/Tokyo"));
+    }
+
+    private LocalDateTime nextReset(LocalDateTime now) {
+        DayOfWeek day = DayOfWeek.valueOf(
+                plugin.getConfig().getString("modules.teleport.reset.day", "MONDAY").toUpperCase());
+        LocalTime time = LocalTime.parse(
+                plugin.getConfig().getString("modules.teleport.reset.time", "04:00"));
+        LocalDateTime candidate = now.toLocalDate().with(day).atTime(time);
+        if (!candidate.isAfter(now)) {
+            candidate = candidate.plusWeeks(1);
+        }
+        return candidate;
+    }
+
+    private void checkReset() {
+        LocalDateTime now = LocalDateTime.now(zone());
+        LocalDateTime next = nextReset(now);
+        long minutesLeft = Duration.between(now, next).toMinutes();
+
+        for (int warn : plugin.getConfig().getIntegerList("modules.teleport.reset.warn-minutes")) {
+            if (minutesLeft == warn && warnedMinutes.add((long) warn)) {
+                broadcast("資源ワールドはあと" + warn + "分でリセットされるよ。持ち物を持って /spawn で戻ってね。");
+            }
+        }
+        if (minutesLeft > 7 * 24 * 60 - 1) {
+            warnedMinutes.clear();
+        }
+
+        // Due when the most recent scheduled time has passed since last reset.
+        LocalDateTime lastScheduled = next.minusWeeks(1);
+        if (lastResetTime().isBefore(lastScheduled)) {
+            runReset();
+        }
+    }
+
+    private Path stateFile() {
+        return plugin.getDataFolder().toPath().resolve("shigen-last-reset.txt");
+    }
+
+    private LocalDateTime lastResetTime() {
+        try {
+            if (Files.exists(stateFile())) {
+                return LocalDateTime.parse(Files.readString(stateFile()).trim());
+            }
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().warning("Could not read reset state: " + e.getMessage());
+        }
+        // First run: treat now as the last reset so it does not fire at once.
+        LocalDateTime now = LocalDateTime.now(zone());
+        writeState(now);
+        return now;
+    }
+
+    private void writeState(LocalDateTime time) {
+        try {
+            Files.createDirectories(plugin.getDataFolder().toPath());
+            Files.writeString(stateFile(), time.toString());
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not write reset state: " + e.getMessage());
+        }
+    }
+
+    private void runReset() {
+        String action = plugin.getConfig().getString("modules.teleport.reset.action", "shutdown");
+        writeState(LocalDateTime.now(zone()));
+        resetClosed = true;
+        broadcast("資源ワールドをリセットするよ。");
+
+        World world = findWorld(plugin.getConfig()
+                .getString("modules.teleport.resource-world", "minecraft:shigen"));
+        if (world != null) {
+            for (Player player : world.getPlayers()) {
+                teleportPlayerToSpawn(player);
+            }
+        }
+
+        if (!action.equalsIgnoreCase("shutdown")) {
+            broadcast("資源ワールドはリセット待ちのため入場を止めているよ。");
+            return;
+        }
+        try {
+            Files.createDirectories(plugin.getDataFolder().toPath());
+            Files.writeString(plugin.getDataFolder().toPath().resolve("shigen-reset-pending"),
+                    LocalDateTime.now(zone()).toString());
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not write reset flag: " + e.getMessage());
+        }
+        broadcast("サーバーを再起動して資源ワールドを作り直すよ。少し待ってね。");
+        Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> Bukkit.shutdown(), 20L * 10);
+    }
+
+    private void broadcast(String message) {
+        Bukkit.getServer().sendPlainMessage(message);
+        plugin.getLogger().info(message);
+    }
+
+    private void teleportPlayerToSpawn(Player player) {
+        World world = findWorld(plugin.getConfig().getString("modules.teleport.spawn.world", "world"));
+        if (world == null) {
+            return;
+        }
+        double x = plugin.getConfig().getDouble("modules.teleport.spawn.x", -47.5);
+        double y = plugin.getConfig().getDouble("modules.teleport.spawn.y", 65);
+        double z = plugin.getConfig().getDouble("modules.teleport.spawn.z", 16.5);
+        player.teleportAsync(new Location(world, x, y, z, player.getYaw(), player.getPitch()));
     }
 
     @Override
     public void onDisable() {
         // Commands stay registered but refuse to run while disabled.
+        if (resetTask != null) {
+            resetTask.cancel();
+            resetTask = null;
+        }
     }
 
     public void registerCommands(Commands commands) {
@@ -81,10 +246,14 @@ public final class TeleportModule implements PluginModule {
         if (player == null) {
             return 0;
         }
-        String worldName = plugin.getConfig().getString("modules.teleport.resource-world", "kimchi:shigen");
+        String worldName = plugin.getConfig().getString("modules.teleport.resource-world", "minecraft:shigen");
         World world = findWorld(worldName);
         if (world == null) {
             player.sendPlainMessage("資源ワールド（" + worldName + "）が読み込まれていないよ。サーバー側の設定を確認してね。");
+            return 0;
+        }
+        if (resetClosed) {
+            player.sendPlainMessage("資源ワールドはリセット待ちで入場を止めているよ。再起動後にまた来てね。");
             return 0;
         }
         if (player.getWorld().equals(world)) {
@@ -126,7 +295,7 @@ public final class TeleportModule implements PluginModule {
         return Command.SINGLE_SUCCESS;
     }
 
-    /** Finds a world by plain name ("world") or namespaced key ("kimchi:shigen"). */
+    /** Finds a world by plain name ("world") or namespaced key ("minecraft:shigen"). */
     private World findWorld(String name) {
         World world = Bukkit.getWorld(name);
         if (world == null && name.contains(":")) {

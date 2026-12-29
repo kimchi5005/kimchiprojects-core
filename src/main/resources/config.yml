@@ -13,7 +13,7 @@ modules:
   teleport:
     enabled: true
     # Name of the resource world as loaded by the server.
-    resource-world: "kimchi:shigen"
+    resource-world: "minecraft:shigen"
     # /spawn destination in the main world. x/z are block centers
     # of -48 / 16, as specified by kimchi.
     spawn:
@@ -21,3 +21,25 @@ modules:
       x: -47.5
       y: 65
       z: 16.5
+    # Restrictions for the resource world. All configurable.
+    restrictions:
+      # World border radius in blocks around spawn. 0 = no border.
+      border-radius: 0
+      # Allow PvP in the resource world.
+      pvp: false
+    # Weekly reset of the resource world.
+    reset:
+      enabled: true
+      # Day and time (24h) of the weekly reset.
+      day: "MONDAY"
+      time: "04:00"
+      timezone: "Asia/Tokyo"
+      # Broadcast warnings this many minutes before the reset.
+      warn-minutes: [60, 10, 1]
+      # shutdown: send players to spawn, write a flag file, and shut the
+      #   server down. Docker (restart: unless-stopped) brings it back and
+      #   PRE_START_SCRIPT (server-setup/shigen-reset.sh) deletes the old
+      #   dimension folder before startup, generating a fresh world.
+      # close: keep the server up, just refuse /shigen entry until the
+      #   world is reset by hand and the server restarts.
+      action: "shutdown"

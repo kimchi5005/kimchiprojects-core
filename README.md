@@ -84,7 +84,7 @@ modules:
 
 FoliaではMultiverseが読み込まれず、起動中のワールド作成もできない。
 そのため資源ワールドはデータパックのカスタムディメンション
-`kimchi:shigen` として起動時に読み込ませる。
+`minecraft:shigen` として起動時に読み込ませる。
 
 - `/shigen` … 資源ワールドのスポーンへ移動
 - `/spawn` … 通常ワールドの -48 65 16（config.ymlで変更可）へ移動
@@ -94,11 +94,18 @@ FoliaではMultiverseが読み込まれず、起動中のワールド作成も�
 1. `server-setup/shigen-datapack` フォルダを、メインワールドの
    `datapacks` フォルダへコピーする（名前は `shigen` など任意）
 2. jarを `plugins` に入れてサーバーを再起動する
-3. ログに `Resource world 'kimchi:shigen' found.` と出れば成功
+3. ログに `Resource world 'minecraft:shigen' found.` と出れば成功
 
-リセットはサーバー停止中に
-`world/dimensions/kimchi/shigen` フォルダを削除して再起動する。
-シードは再生成のたびに変わる（level-seed由来）。
+週1回リセットは config.yml の `modules.teleport.reset` で設定できる
+（曜日・時刻・警告タイミング・動作）。Foliaでは起動中にワールドを
+消せないため、リセット時刻にプレイヤーをスポーンへ戻し、フラグファイルを
+書いてサーバーを止める。Dockerの `restart: unless-stopped` で再起動し、
+itzgイメージの `PRE_START_SCRIPT` に `server-setup/shigen-reset.sh` を
+指定しておくと、起動前に `world/dimensions/minecraft/shigen` が削除され、
+新しいワールドが生成される。手動リセットも同じフォルダ削除＋再起動。
+
+制限も config.yml の `modules.teleport.restrictions` で設定できる
+（ワールドボーダー半径、PvP可否）。
 
 今後の予定: `/home`（登録したワールド＋座標へ帰る）と
 `/xtp`（今いるワールドの中で座標指定ワープ）。
