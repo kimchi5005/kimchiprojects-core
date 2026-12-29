@@ -5,6 +5,10 @@ import dev.kimchi64.kimchiprojects.core.ModuleManager;
 import dev.kimchi64.kimchiprojects.modules.teleport.TeleportModule;
 import dev.kimchi64.kimchiprojects.modules.welcome.WelcomeModule;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -24,7 +28,7 @@ public final class KimchiProjectsCorePlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
+        ensureConfig();
 
         moduleManager.register(new WelcomeModule(this));
         TeleportModule teleportModule = new TeleportModule(this);
@@ -52,11 +56,42 @@ public final class KimchiProjectsCorePlugin extends JavaPlugin {
     public void reloadModules() {
         moduleManager.disableAll(getLogger()::info);
         reloadConfig();
+        ensureConfig();
         enableModulesFromConfig();
     }
 
     public ModuleManager moduleManager() {
         return moduleManager;
+    }
+
+    /**
+     * Makes sure plugins/KimchiProjectsCore/config.yml exists and contains
+     * every setting from the bundled config.yml. Existing values the user
+     * changed are kept; only missing keys are added, so updating the jar
+     * never leaves an old config without the new settings.
+     */
+    private void ensureConfig() {
+        saveDefaultConfig();
+        try (InputStream in = getResource("config.yml")) {
+            if (in == null) {
+                return;
+            }
+            YamlConfiguration defaults = YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(in, StandardCharsets.UTF_8));
+            boolean changed = false;
+            for (String key : defaults.getKeys(true)) {
+                if (!defaults.isConfigurationSection(key) && !getConfig().isSet(key)) {
+                    getConfig().set(key, defaults.get(key));
+                    changed = true;
+                }
+            }
+            if (changed) {
+                saveConfig();
+                getLogger().info("config.yml に不足していた設定を追加したよ。");
+            }
+        } catch (Exception e) {
+            getLogger().warning("config.yml の確認に失敗したよ: " + e.getMessage());
+        }
     }
 
     private void enableModulesFromConfig() {
