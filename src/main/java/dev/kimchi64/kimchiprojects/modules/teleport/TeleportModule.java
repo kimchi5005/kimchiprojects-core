@@ -38,6 +38,9 @@ public final class TeleportModule implements PluginModule {
 
     private final KimchiProjectsCorePlugin plugin;
     private ScheduledTask resetTask;
+    private ScheduledTask restartTask;
+    private LocalDateTime restartAt;
+    private final Set<String> warnedRestart = new HashSet<>();
     private boolean resetClosed;
     private final Set<Long> warnedMinutes = new HashSet<>();
 
@@ -69,10 +72,91 @@ public final class TeleportModule implements PluginModule {
             applyRestrictions(world);
         }
         startResetWatcher();
+        startRestartWatcher();
     }
 
-    /** Applies configurable restrictions: world border size and PvP. */
+    // ---- Daily restart ----
+    //
+    // The plugin shuts the server down at the configured time every day and
+    // Docker (restart: unless-stopped) brings the container back. Warnings
+    // go out at the configured minutes/seconds before, then a per-second
+    // countdown. On the weekly reset day the reset runs instead of a plain
+    // restart, so both share the same shutdown.
+
+    private void startRestartWatcher() {
+        if (!plugin.getConfig().getBoolean("modules.teleport.restart.enabled", true)) {
+            return;
+        }
+        restartAt = nextRestart(LocalDateTime.now(zone()));
+        restartTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(
+                plugin, task -> checkRestart(), 20L, 20L);
+        plugin.getLogger().info("Daily restart scheduled at "
+                + plugin.getConfig().getString("modules.teleport.restart.time", "04:00")
+                + " (" + zone() + "), next at " + restartAt);
+    }
+
+    private LocalDateTime nextRestart(LocalDateTime now) {
+        LocalTime time = LocalTime.parse(
+                plugin.getConfig().getString("modules.teleport.restart.time", "04:00"));
+        LocalDateTime candidate = now.toLocalDate().atTime(time);
+        if (!candidate.isAfter(now)) {
+            candidate = candidate.plusDays(1);
+        }
+        return candidate;
+    }
+
+    private boolean resetDueAt(LocalDateTime when) {
+        if (!plugin.getConfig().getBoolean("modules.teleport.reset.enabled", true)) {
+            return false;
+        }
+        // The reset scheduled most recently before/at the restart time.
+        LocalDateTime scheduled = nextReset(when);
+        if (scheduled.isAfter(when)) {
+            scheduled = scheduled.minusWeeks(1);
+        }
+        return lastResetTime().isBefore(scheduled);
+    }
+
+    private void checkRestart() {
+        LocalDateTime now = LocalDateTime.now(zone());
+        long secondsLeft = (long) Math.ceil(Duration.between(now, restartAt).toMillis() / 1000.0);
+        boolean withReset = resetDueAt(restartAt);
+        String suffix = withReset ? "（資源ワールドのリセットも行うよ）" : "";
+
+        for (int warn : plugin.getConfig().getIntegerList("modules.teleport.restart.warn-minutes")) {
+            if (secondsLeft == warn * 60L && warnedRestart.add("m" + warn)) {
+                broadcast("サーバーはあと" + warn + "分で再起動するよ。" + suffix);
+            }
+        }
+        for (int warn : plugin.getConfig().getIntegerList("modules.teleport.restart.warn-seconds")) {
+            if (secondsLeft == warn && warnedRestart.add("s" + warn)) {
+                broadcast("サーバーはあと" + warn + "秒で再起動するよ。" + suffix);
+            }
+        }
+        int countdown = plugin.getConfig().getInt("modules.teleport.restart.countdown-seconds", 10);
+        if (secondsLeft <= countdown && secondsLeft > 0 && warnedRestart.add("c" + secondsLeft)) {
+            broadcast("再起動まであと" + secondsLeft + "秒");
+        }
+        if (secondsLeft <= 0) {
+            restartTask.cancel();
+            if (withReset) {
+                runReset();
+            } else {
+                broadcast("サーバーを再起動するよ。少し待ってね。");
+                Bukkit.shutdown();
+            }
+        }
+    }
+
+    /**
+     * Applies configurable restrictions: world border size and PvP.
+     * Folia requires server settings to change on the global region thread.
+     */
     private void applyRestrictions(World world) {
+        Bukkit.getGlobalRegionScheduler().execute(plugin, () -> applyRestrictionsNow(world));
+    }
+
+    private void applyRestrictionsNow(World world) {
         int radius = plugin.getConfig().getInt("modules.teleport.restrictions.border-radius", 0);
         if (radius > 0) {
             world.getWorldBorder().setCenter(world.getSpawnLocation());
@@ -124,6 +208,11 @@ public final class TeleportModule implements PluginModule {
     }
 
     private void checkReset() {
+        // When the daily restart is on, it owns the shutdown and the
+        // warnings; the reset runs as part of that restart.
+        if (plugin.getConfig().getBoolean("modules.teleport.restart.enabled", true)) {
+            return;
+        }
         LocalDateTime now = LocalDateTime.now(zone());
         LocalDateTime next = nextReset(now);
         long minutesLeft = Duration.between(now, next).toMinutes();
@@ -223,6 +312,11 @@ public final class TeleportModule implements PluginModule {
             resetTask.cancel();
             resetTask = null;
         }
+        if (restartTask != null) {
+            restartTask.cancel();
+            restartTask = null;
+        }
+        warnedRestart.clear();
     }
 
     public void registerCommands(Commands commands) {

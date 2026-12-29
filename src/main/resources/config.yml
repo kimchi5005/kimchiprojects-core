@@ -43,3 +43,15 @@ modules:
       # close: keep the server up, just refuse /shigen entry until the
       #   world is reset by hand and the server restarts.
       action: "shutdown"
+    # Daily server restart. The plugin shuts the server down and Docker
+    # (restart: unless-stopped) brings the container back. On the weekly
+    # reset day, the resource world reset runs as part of this restart.
+    restart:
+      enabled: true
+      time: "04:00"
+      # Warnings this many minutes before the restart.
+      warn-minutes: [30, 10, 5, 3, 2, 1]
+      # Warnings this many seconds before the restart.
+      warn-seconds: [30]
+      # Per-second countdown chat from this many seconds before.
+      countdown-seconds: 10

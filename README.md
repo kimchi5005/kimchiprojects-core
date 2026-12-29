@@ -109,3 +109,10 @@ itzgイメージの `PRE_START_SCRIPT` に `server-setup/shigen-reset.sh` を
 
 今後の予定: `/home`（登録したワールド＋座標へ帰る）と
 `/xtp`（今いるワールドの中で座標指定ワープ）。
+
+## 毎日再起動
+
+config.yml の `modules.teleport.restart` で設定できる。初期値は毎日04:00、
+警告は30・10・5・3・2・1分前と30秒前、10秒前からカウントダウン。
+プラグインがサーバーを止め、Dockerの `restart: unless-stopped` が
+コンテナを起こす。週1回リセットの日は、再起動に合わせてリセットも行う。
