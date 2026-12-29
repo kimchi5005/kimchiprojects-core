@@ -21,6 +21,13 @@ modules:
       x: -47.5
       y: 65
       z: 16.5
+    # Keep inventory on death in every dimension (main, nether, end,
+    # resource, resource nether, resource end).
+    keep-inventory: true
+    # Resource nether / end dimension names, reached through portals
+    # from the resource world.
+    resource-nether: "minecraft:shigen_nether"
+    resource-end: "minecraft:shigen_end"
     # Restrictions for the resource world. All configurable.
     restrictions:
       # World border radius in blocks around spawn. 0 = no border.

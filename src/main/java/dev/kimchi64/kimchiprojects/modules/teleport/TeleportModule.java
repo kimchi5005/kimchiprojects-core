@@ -21,6 +21,8 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
 /**
@@ -71,6 +73,7 @@ public final class TeleportModule implements PluginModule {
             plugin.getLogger().info("Resource world '" + worldName + "' found.");
             applyRestrictions(world);
         }
+        applyKeepInventory();
         startResetWatcher();
         startRestartWatcher();
     }
@@ -319,10 +322,58 @@ public final class TeleportModule implements PluginModule {
         warnedRestart.clear();
     }
 
+    private void buildEndPlatform(World end) {
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                end.getBlockAt(100 + dx, 48, dz).setType(Material.OBSIDIAN, false);
+                for (int dy = 49; dy <= 51; dy++) {
+                    Block block = end.getBlockAt(100 + dx, dy, dz);
+                    if (block.getType() != Material.AIR) {
+                        block.setType(Material.AIR, false);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Keep inventory ----
+
+    /** Sets keepInventory in every loaded dimension, if configured. */
+    private void applyKeepInventory() {
+        boolean keep = plugin.getConfig().getBoolean("modules.teleport.keep-inventory", true);
+        Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
+            for (World w : Bukkit.getWorlds()) {
+                w.setGameRule(org.bukkit.GameRules.KEEP_INVENTORY, keep);
+            }
+            plugin.getLogger().info("keepInventory=" + keep + " applied to "
+                    + Bukkit.getWorlds().size() + " dimensions.");
+        });
+    }
+
+    private String resourceWorldName() {
+        return plugin.getConfig().getString("modules.teleport.resource-world", "minecraft:shigen");
+    }
+
+    private boolean isWorld(World world, String configKey, String fallback) {
+        String name = plugin.getConfig().getString(configKey, fallback);
+        NamespacedKey key = NamespacedKey.fromString(name);
+        if (key != null && key.equals(world.getKey())) {
+            return true;
+        }
+        World target = findWorld(name);
+        return target != null && target.equals(world);
+    }
+
     public void registerCommands(Commands commands) {
         commands.register(
                 Commands.literal("shigen")
                         .executes(context -> teleportToResourceWorld(context.getSource().getSender()))
+                        .then(Commands.literal("nether")
+                                .executes(context -> teleportToResourceDimension(
+                                        context.getSource().getSender(), "nether")))
+                        .then(Commands.literal("end")
+                                .executes(context -> teleportToResourceDimension(
+                                        context.getSource().getSender(), "end")))
                         .build(),
                 "Teleport to the resource world.",
                 List.of());
@@ -364,6 +415,63 @@ public final class TeleportModule implements PluginModule {
         return Command.SINGLE_SUCCESS;
     }
 
+    /** /shigen nether and /shigen end: direct travel to those dimensions. */
+    private int teleportToResourceDimension(CommandSender sender, String kind) {
+        Player player = requirePlayer(sender);
+        if (player == null) {
+            return 0;
+        }
+        boolean nether = kind.equals("nether");
+        String worldName = plugin.getConfig().getString(
+                nether ? "modules.teleport.resource-nether" : "modules.teleport.resource-end",
+                nether ? "minecraft:shigen_nether" : "minecraft:shigen_end");
+        World world = findWorld(worldName);
+        if (world == null) {
+            player.sendPlainMessage((nether ? "資源ネザー" : "資源エンド")
+                    + "が読み込まれていないよ サーバー側の設定を確認してね Code:01");
+            return 0;
+        }
+        if (resetClosed) {
+            player.sendPlainMessage("資源ワールドはリセット待ちで入場を止めてるよ 再起動後にまた来てね");
+            return 0;
+        }
+        if (player.getWorld().equals(world)) {
+            player.sendPlainMessage("もう" + (nether ? "資源ネザー" : "資源エンド") + "にいるよ");
+            return Command.SINGLE_SUCCESS;
+        }
+        Location target;
+        if (nether) {
+            // Same coordinate scaling as a nether portal from the
+            // resource world; from elsewhere use the world spawn.
+            if (isWorld(player.getWorld(), "modules.teleport.resource-world", "minecraft:shigen")) {
+                Location from = player.getLocation();
+                target = new Location(world, from.getX() / 8, from.getY(), from.getZ() / 8,
+                        from.getYaw(), from.getPitch());
+            } else {
+                target = world.getSpawnLocation();
+            }
+        } else {
+            target = new Location(world, 100.5, 50, 0.5, 90f, 0f);
+        }
+        Location destination = target;
+        world.getChunkAtAsync(destination).thenRun(() ->
+                Bukkit.getRegionScheduler().execute(plugin, destination, () -> {
+                    if (!nether) {
+                        buildEndPlatform(world);
+                    }
+                    player.teleportAsync(destination).thenAccept(success -> {
+                        if (success) {
+                            player.sendPlainMessage((nether ? "資源ネザー" : "資源エンド")
+                                    + "へ移動したよ！ 戻るときは/spawnで戻れるよ\n"
+                                    + "ログアウト時は通常ワールドに戻ってログアウトしてね");
+                        } else {
+                            player.sendPlainMessage("移動に失敗したみたい もう一度試してね");
+                        }
+                    });
+                }));
+        return Command.SINGLE_SUCCESS;
+    }
+
     private int teleportToSpawn(CommandSender sender) {
         Player player = requirePlayer(sender);
         if (player == null) {
@@ -396,6 +504,14 @@ public final class TeleportModule implements PluginModule {
             NamespacedKey key = NamespacedKey.fromString(name);
             if (key != null) {
                 world = Bukkit.getWorld(key);
+                if (world == null) {
+                    for (World candidate : Bukkit.getWorlds()) {
+                        if (key.equals(candidate.getKey())) {
+                            world = candidate;
+                            break;
+                        }
+                    }
+                }
             }
         }
         return world;

@@ -1,1 +1,1 @@
-{"pack":{"description":"Resource world dimension","min_format":48,"max_format":999}}
+{"pack": {"description": "Resource world dimension", "pack_format": 48, "min_format": 48, "max_format": 999, "supported_formats": [48, 999]}}

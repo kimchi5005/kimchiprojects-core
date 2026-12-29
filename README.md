@@ -87,7 +87,13 @@ FoliaではMultiverseが読み込まれず、起動中のワールド作成も�
 `minecraft:shigen` として起動時に読み込ませる。
 
 - `/shigen` … 資源ワールドのスポーンへ移動
+- `/shigen nether` … 資源ネザー `minecraft:shigen_nether` へ移動
+- `/shigen end` … 資源エンド `minecraft:shigen_end` へ移動
 - `/spawn` … 通常ワールドの -48 65 16（config.ymlで変更可）へ移動
+
+資源ワールド系ではゲートを使わず、コマンドで移動する。
+全6ディメンションで死んでもアイテムを落とさない設定は
+config.yml の `modules.teleport.keep-inventory` で切り替えできる。
 
 導入手順:
 
@@ -101,8 +107,9 @@ FoliaではMultiverseが読み込まれず、起動中のワールド作成も�
 消せないため、リセット時刻にプレイヤーをスポーンへ戻し、フラグファイルを
 書いてサーバーを止める。Dockerの `restart: unless-stopped` で再起動し、
 itzgイメージの `PRE_START_SCRIPT` に `server-setup/shigen-reset.sh` を
-指定しておくと、起動前に `world/dimensions/minecraft/shigen` が削除され、
-新しいワールドが生成される。手動リセットも同じフォルダ削除＋再起動。
+指定しておくと、起動前に資源ワールド系3つのフォルダが削除され、
+シードもランダムに書き換えられて新しいワールドが生成される。
+手動リセットも同じフォルダ削除＋再起動。
 
 制限も config.yml の `modules.teleport.restrictions` で設定できる
 （ワールドボーダー半径、PvP可否）。
