@@ -79,3 +79,26 @@ modules:
 
 `paper-plugin.yml` の `folia-supported: true` は、Folia 対応を宣言するもので、
 これがないと Folia ではプラグイン自体が読み込まれない。
+
+## 資源ワールド（teleportモジュール）
+
+FoliaではMultiverseが読み込まれず、起動中のワールド作成もできない。
+そのため資源ワールドはデータパックのカスタムディメンション
+`kimchi:shigen` として起動時に読み込ませる。
+
+- `/shigen` … 資源ワールドのスポーンへ移動
+- `/spawn` … 通常ワールドの -48 65 16（config.ymlで変更可）へ移動
+
+導入手順:
+
+1. `server-setup/shigen-datapack` フォルダを、メインワールドの
+   `datapacks` フォルダへコピーする（名前は `shigen` など任意）
+2. jarを `plugins` に入れてサーバーを再起動する
+3. ログに `Resource world 'kimchi:shigen' found.` と出れば成功
+
+リセットはサーバー停止中に
+`world/dimensions/kimchi/shigen` フォルダを削除して再起動する。
+シードは再生成のたびに変わる（level-seed由来）。
+
+今後の予定: `/home`（登録したワールド＋座標へ帰る）と
+`/xtp`（今いるワールドの中で座標指定ワープ）。

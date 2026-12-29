@@ -2,6 +2,7 @@ package dev.kimchi64.kimchiprojects;
 
 import dev.kimchi64.kimchiprojects.core.CoreCommand;
 import dev.kimchi64.kimchiprojects.core.ModuleManager;
+import dev.kimchi64.kimchiprojects.modules.teleport.TeleportModule;
 import dev.kimchi64.kimchiprojects.modules.welcome.WelcomeModule;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -26,11 +27,16 @@ public final class KimchiProjectsCorePlugin extends JavaPlugin {
         saveDefaultConfig();
 
         moduleManager.register(new WelcomeModule(this));
+        TeleportModule teleportModule = new TeleportModule(this);
+        moduleManager.register(teleportModule);
         // Register new modules here, one line per module.
 
         getLifecycleManager().registerEventHandler(
                 LifecycleEvents.COMMANDS,
-                event -> CoreCommand.register(event.registrar(), this));
+                event -> {
+                    CoreCommand.register(event.registrar(), this);
+                    teleportModule.registerCommands(event.registrar());
+                });
 
         enableModulesFromConfig();
         getLogger().info("KimchiProjectsCore enabled. Modules: " + moduleManager.statusLine());

@@ -9,3 +9,15 @@ modules:
     enabled: true
     # MiniMessage format. <player> is replaced with the joining player's name.
     join-message: "<green>ようこそ、<player>！</green>"
+
+  teleport:
+    enabled: true
+    # Name of the resource world as loaded by the server.
+    resource-world: "kimchi:shigen"
+    # /spawn destination in the main world. x/z are block centers
+    # of -48 / 16, as specified by kimchi.
+    spawn:
+      world: "world"
+      x: -47.5
+      y: 65
+      z: 16.5
